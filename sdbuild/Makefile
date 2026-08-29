@@ -13,8 +13,13 @@ UBUNTU_RELEASE := jammy
 VERSION := 3.0.1
 
 KERNEL_VERSION := 2022.1
-# LINUX_VERSION := 5.15.19-xilinx-v2022.1
-LINUX_VERSION := 5.15.36-xilinx-v2022.1
+# LINUX_VERSION must match the kernel PetaLinux actually builds, because it is
+# used for `depmod -a $(LINUX_VERSION)` inside the target rootfs. PetaLinux
+# 2022.1's meta-xilinx builds linux-xlnx 5.15.19, so 5.15.36 fails with:
+#   depmod: ERROR: could not open directory /lib/modules/5.15.36-xilinx-v2022.1
+# Check what was actually built with: ls <staging>/lib/modules
+LINUX_VERSION := 5.15.19-xilinx-v2022.1
+# LINUX_VERSION := 5.15.36-xilinx-v2022.1
 QEMU_VERSION := 5.2.0
 SCRIPT_DIR := $(CURDIR)/scripts
 SHELL := /bin/bash
@@ -243,7 +248,7 @@ STAGE4_DEPENDS_$1 := $$(foreach package, $$(STAGE4_PACKAGES_$1), $$(PACKAGE_BUIL
 STAGING_$1 := $$(BUILD_ROOT)/$$(UBUNTU_RELEASE).$1
 
 $$(ROOT_$1) : $$(BASE_PATH_$1) $$(STAGE4_DEPENDS_$1) $$(MODULES_$1) $$(KERNEL_RPM_$1) | $$(CCACHEDIR)
-	sudo rm -fr $$(STAGING_$1)
+	$$(SCRIPT_DIR)/safe_rm_chroot.sh $$(STAGING_$1)
 	mkdir $$(STAGING_$1)
 	(cd $$(STAGING_$1) && sudo tar -xf $$(realpath $$<))
 	$$(PACKAGE_ENV_$1) $$(SCRIPT_DIR)/install_packages.sh $$(STAGING_$1) $$(STAGE4_PACKAGES_$1)
@@ -251,17 +256,14 @@ $$(ROOT_$1) : $$(BASE_PATH_$1) $$(STAGE4_DEPENDS_$1) $$(MODULES_$1) $$(KERNEL_RP
 	cd $$(BUILD_ROOT_$1)/modules && tar -xf $$(MODULES_$1)
 	sudo cp -r --no-preserve=ownership $$(BUILD_ROOT_$1)/modules/lib/* $$(STAGING_$1)/usr/lib/
 	rm -rf $$(BUILD_ROOT_$1)/modules
-	sudo mount -o bind /dev $$(STAGING_$1)/dev
-	rpm2cpio $$(KERNEL_RPM_$1) | sudo chroot $$(STAGING_$1) cpio -id
-	sudo chroot $$(STAGING_$1) depmod -a $$(LINUX_VERSION)
-	sudo umount -l $$(STAGING_$1)/dev
+	$$(SCRIPT_DIR)/install_kernel_modules.sh $$(STAGING_$1) $$(KERNEL_RPM_$1) $$(LINUX_VERSION)
 	rm -rf $$(EXTRA_BOOT_$1)
 	cp -r $$(STAGING_$1)/boot $$(EXTRA_BOOT_$1)
 	(cd $$(STAGING_$1) && sudo tar -cz * > $$@)
 
 
 $$(IMAGE_$1) : $$(ROOT_$1) $$(BOOT_FILES_$1)
-	sudo rm -rf $$(STAGING_$1)
+	$$(SCRIPT_DIR)/safe_rm_chroot.sh $$(STAGING_$1)
 	mkdir $$(STAGING_$1)
 	cp $$(BOOT_FILES_$1) $$(STAGING_$1)
 	(cd $$(PL_PROJ_$1) && petalinux-package --wic --images-dir "$$(STAGING_$1)" --bootfiles "$$(notdir $$(BOOT_FILES_$1))" -c $$< --outdir $$(IMAGE_ROOT) --wks  $$(CURDIR)/boot/image.wks --extra-bootfiles "$$(EXTRA_BOOT_$1)/*:.") && mv $$(IMAGE_ROOT)/petalinux-sdimage.wic $$@
@@ -335,21 +337,21 @@ endif
 DIST_$1 := $$(DIST_ROOT)/$1
 
 $$(STAGE2_$1) : $$(STAGE1_$1) $$(STAGE2_DEPENDS_$1)
-	sudo rm -rf $$(STAGING_$1)
+	$$(SCRIPT_DIR)/safe_rm_chroot.sh $$(STAGING_$1)
 	mkdir $$(STAGING_$1)
 	(cd $$(STAGING_$1) && sudo tar -xf $$<)
 	$$(PACKAGE_ENV_$1) $$(SCRIPT_DIR)/install_packages.sh $$(STAGING_$1) $$(STAGE2_PACKAGES_$1)
 	(cd $$(STAGING_$1) && sudo tar -cz * > $$@)
 
 $$(BASE_$1) : $$(STAGE2_$1) $$(STAGE3_DEPENDS_$1) | $$(IMAGE_ROOT)
-	sudo rm -rf $$(STAGING_$1)
+	$$(SCRIPT_DIR)/safe_rm_chroot.sh $$(STAGING_$1)
 	mkdir $$(STAGING_$1)
 	(cd $$(STAGING_$1) && sudo tar -xf $$<)
 	$$(PACKAGE_ENV_$1) $$(SCRIPT_DIR)/install_packages.sh $$(STAGING_$1) $$(STAGE3_PACKAGES_$1)
 	(cd $$(STAGING_$1) && sudo tar -cz * > $$@)
 
 $$(STAGE1_$1): $$(CONFIG_$1)/multistrap.config | $$(BUILD_ROOT) $$(CCACHEDIR)
-	sudo rm -rf $$(STAGING_$1)
+	$$(SCRIPT_DIR)/safe_rm_chroot.sh $$(STAGING_$1)
 	mkdir $$(STAGING_$1)
 	$$(PACKAGE_ENV_$1) $$(SCRIPT_DIR)/create_rootfs.sh $$(STAGING_$1) $$(CONFIG_$1) $$(ARCH_$1)
 	(cd $$(STAGING_$1) && sudo tar -cz * > $$@)
