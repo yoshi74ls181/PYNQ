@@ -163,7 +163,13 @@ $$(PL_PROJ_$1): $$(BSP_TARGET_$1)
 	-rm -rf $$(PL_PROJ_$1)
 	cd $$(BUILD_ROOT_$1) && petalinux-create -t project \
 		-s $$(BSP_BUILD_$1)/$$(BSP_PROJECT_$1).bsp -n petalinux_project
-	echo 'CONFIG_USER_LAYER_2="'$(CURDIR)/boot/meta-pynq'"' >> $$(PL_CONFIG_$1)
+	# Slot 0, not 2: PetaLinux's Kconfig makes USER_LAYER_2 depend on
+	# USER_LAYER_1 != "", which depends on USER_LAYER_0 != "". Both default to
+	# empty, so `petalinux-config --silentconfig` silently drops a
+	# CONFIG_USER_LAYER_2 line and meta-pynq never reaches bblayers.conf. The
+	# visible symptom is a missing zyxclmm_drm node, so PYNQ 3.x cannot program
+	# the PL through XRT/zocl: "Programming Device failed: ENODEV (19)".
+	echo 'CONFIG_USER_LAYER_0="'$(CURDIR)/boot/meta-pynq'"' >> $$(PL_CONFIG_$1)
 	echo 'CONFIG_SUBSYSTEM_ROOTFS_EXT4=y' >> $$(PL_CONFIG_$1)
 	echo 'CONFIG_SUBSYSTEM_SDROOT_DEV="/dev/mmcblk0p2"' >> $$(PL_CONFIG_$1)
 	echo 'CONFIG_SUBSYSTEM_ETHERNET_MANUAL_SELECT=y' >> $$(PL_CONFIG_$1)
