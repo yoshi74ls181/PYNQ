@@ -17,6 +17,11 @@ else
     exit 1
 fi
 
+# NOTE: xvfb is required -- boards/sw_repo/Makefile runs `xsct build_project.tcl`
+# and the Vitis xsct wrapper aborts with "Xvfb is not available on the system".
+# Keep the list below free of comments: it is consumed as
+#   read -d '' PACKAGES ... ; apt-get install -y $PACKAGES
+# so a '#' line would be word-split into bogus package names.
 read -d '' PACKAGES <<EOT
 bc
 libtool-bin
@@ -63,6 +68,7 @@ net-tools
 libidn11
 ninja-build
 python3-testresources
+xvfb
 ${rel_deps}
 EOT
 set -e
@@ -91,7 +97,7 @@ sudo make install
 cd ..
 
 qemuver="5.2.0"
-wget http://wiki.qemu-project.org/download/qemu-$qemuver.tar.bz2
+wget https://download.qemu.org/qemu-$qemuver.tar.bz2
 tar -xf qemu-$qemuver.tar.bz2
 cd qemu-$qemuver
 ./configure --target-list=arm-linux-user,aarch64-linux-user \

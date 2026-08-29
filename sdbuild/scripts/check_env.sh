@@ -25,6 +25,7 @@ build-essential
 automake
 libglib2.0-dev
 device-tree-compiler
+xvfb
 qemu-user-static
 binfmt-support
 multistrap
