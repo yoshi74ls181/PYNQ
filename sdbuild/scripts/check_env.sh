@@ -74,10 +74,13 @@ for i in $DEPS ; do
         failed=true
     fi
 done
+# Check the interpreter the build actually uses, not root's. `sudo -H python3 -m
+# pip freeze` needed a password for a read-only check, and being pip-based it
+# also missed modules installed as distro packages -- reporting numpy and cffi
+# as absent when both imported fine. Importability is the property we care about.
 for i in $PYTHON_DEPS ; do
-    found=$(sudo -H python3 -m pip freeze | grep $i)
-    if [ -z $found ]; then
-        echo "Error: Package not found -" $i
+    if ! python3 -c "import $i" > /dev/null 2>&1 ; then
+        echo "Error: Python module not importable -" $i
         failed=true
     fi
 done
